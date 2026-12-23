@@ -329,6 +329,13 @@ class TestVerifyIsHonest(Base):
     def test_damaged_video_is_not_checked(self):
         self.assert_not_checked(self.write("cut.mp4", b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 40))
 
+    def test_licenses(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(mc.main(["--licenses"]), 0)
+        for name in ("Pillow", "Python", "PyInstaller", "Expat", "libmpdec", "mimalloc", "HACL", "UNICODE LICENSE", "bzip2", "Mersenne"):
+            self.assertIn(name, out.getvalue())
+
     def test_heic(self):
         try:
             import pillow_heif
