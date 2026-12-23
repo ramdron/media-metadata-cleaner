@@ -25,7 +25,7 @@ Esta herramienta hace **copias limpias** y comprueba que no quede nada:
 - **Fecha del archivo:** también cambia la fecha que muestra Windows o macOS, para que no sea la del día que grabaste.
 - **Archivos de al lado:** te avisa si junto al video hay un `.SRT` (DJI guarda ahí el GPS de cada cuadro), `.LRF` o `.THM`, para que no los subas.
 - **Si no puede revisar un archivo, lo dice.** `verify` marca «NO REVISADO» y termina con error; nunca da por limpio algo que no leyó.
-- **Una foto dañada no detiene a las demás:** la reporta y sigue.
+- **Una foto o un video dañado no detiene a los demás:** lo reporta y sigue. Si un video está cortado, copia lo que se puede leer y lo avisa.
 - **Nunca toca tus originales.** Todo pasa en tu computadora; no sube nada a ningún lado.
 
 ## Cómo se usa
@@ -97,7 +97,7 @@ This tool makes **clean copies** and checks that nothing is left:
 - **File date:** the date shown by Windows or macOS is changed too, so it is not the day you shot.
 - **Side files:** warns you when a video has a `.SRT` next to it (DJI stores the GPS of every frame there), `.LRF` or `.THM`, so you do not upload them.
 - **If it cannot check a file, it says so.** `verify` prints "NOT CHECKED" and ends with an error; it never calls a file clean without reading it.
-- **A damaged photo does not stop the rest:** it is reported and the batch goes on.
+- **A damaged photo or video does not stop the rest:** it is reported and the batch goes on. If a video is cut, it copies what can be read and says so.
 - **Never touches your originals.** Everything happens on your computer; nothing is uploaded anywhere.
 
 ## How to use it

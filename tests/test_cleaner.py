@@ -417,6 +417,49 @@ class TestVideo(Base):
                         "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1", *extra, dst], check=True)
         return dst
 
+    def read(self, path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    def test_an_unreadable_video_gets_a_clear_message(self):
+        """ffmpeg's own text has the full path (with the name of the user) and memory addresses."""
+        data = self.read(self.make("v.mp4", "-c:v", "libx264", "-c:a", "aac"))
+        self.write("in/a cut.mp4", data[:len(data) // 2])
+        self.write("in/b empty.mov", b"")
+        self.write("in/c text.mp4", b"hello")
+        self.write("in/z.mp4", data)
+        code, text = self.run_cli("clean", self.p("in"), "-o", self.p("out"))
+        self.assertEqual(code, 1)
+        self.assertEqual(text.count("damaged or unreadable video"), 3, text)
+        self.assertIn("z.mp4 -> video_04.mp4: clean", text)
+        self.assertEqual(os.listdir(self.p("out")), ["video_04.mp4"])
+        self.assertNotIn("moov", text)
+        self.assertNotIn(self.p("in"), text)
+
+    def test_other_ffmpeg_errors_do_not_show_the_path(self):
+        src = self.p("sound.mp4")
+        subprocess.run([mc.find_exe("ffmpeg"), "-v", "error", "-y", "-f", "lavfi", "-i", "sine", "-t", "1", "-c:a", "aac", src], check=True)
+        with self.assertRaises(mc.CleanError) as e:
+            mc.clean_video(src, self.p("x.mp4"))
+        self.assertIn("ffmpeg: ", str(e.exception))
+        self.assertNotIn(os.path.dirname(src), str(e.exception))
+        self.assertNotIn(" @ ", str(e.exception))
+
+    def test_an_incomplete_video_is_said(self):
+        """The copy is made with what could be read, but never in silence."""
+        codec = ("-c:v", "libx264", "-c:a", "aac")
+        mp4, mkv = self.read(self.make("v.mp4", *codec, "-movflags", "+faststart")), self.read(self.make("v.mkv", *codec))
+        self.write("in/a.mp4", mp4[:len(mp4) * 7 // 10])
+        self.write("in/b.mkv", mkv[:len(mkv) * 6 // 10])
+        k = mp4.index(b"mdat") + 1000
+        self.write("in/c.mp4", mp4[:k] + b"\x55" * 5000 + mp4[k + 5000:])
+        self.write("in/z.mp4", mp4)
+        code, text = self.run_cli("clean", self.p("in"), "-o", self.p("out"))
+        self.assertEqual(code, 1)
+        self.assertEqual(text.count("cut or damaged"), 3, text)
+        self.assertIn("With problems: 3", text)
+        self.assertEqual(len(os.listdir(self.p("out"))), 4)
+
     def test_every_container_comes_out_clean(self):
         for name in ("a.mp4", "a.mov", "a.mkv", "a.avi", "a.mts", "a.m4v", "a.3gp"):
             src = self.make(name, "-metadata", "title=home", "-metadata", "comment=secret", "-c:v", "libx264", "-c:a", "aac")

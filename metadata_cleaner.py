@@ -314,7 +314,12 @@ def clean_reencode(src, dst):
 
 # ----------------------------------------------------------------------------- video
 
+# What ffmpeg says, while still ending well, when the original is incomplete or its image data is damaged
+INCOMPLETE = ("partial file", "ended prematurely", "Invalid NAL unit size")
+
+
 def clean_video(src, dst):
+    """Returns True if the original is cut or damaged and the copy only has what could be read."""
     exe = find_exe("ffmpeg")
     if not exe:
         raise CleanError(T("para videos hace falta ffmpeg: instálalo y agrégalo al PATH",
@@ -326,8 +331,15 @@ def clean_video(src, dst):
     if ext(dst) in (".mp4", ".mov", ".m4v"):
         cmd += ["-movflags", "+faststart"]
     r = subprocess.run(cmd + [dst], capture_output=True, creationflags=no_window())
+    err = r.stderr.decode("utf-8", "replace")
     if r.returncode != 0:
-        raise CleanError("ffmpeg: " + r.stderr.decode("utf-8", "replace").strip()[:400])
+        if "moov atom not found" in err or "Invalid data found" in err:
+            raise CleanError(T("video dañado o ilegible", "damaged or unreadable video"))
+        for path in (src, dst):  # the full path carries the name of the user
+            err = err.replace(path, os.path.basename(path))
+        lines = [re.sub(r"^(\[[^\]]* @ [^\]]*\] *)+", "", x).strip() for x in err.splitlines()]
+        raise CleanError("ffmpeg: " + " ".join(x for x in lines if x)[:200])
+    return any(x in err for x in INCOMPLETE)
 
 
 # ----------------------------------------------------------------------------- checking
@@ -717,6 +729,7 @@ def cmd_clean(files, out_dir, keep, others=(), missing=()):
         kind = "photo" if e in PHOTO else "video"
         counts[kind] += 1
         dst = os.path.join(out_dir, output_name(src, counts[kind], keep, used))
+        incomplete = False
         try:
             if e in (".jpg", ".jpeg"):
                 clean_jpeg(src, dst)
@@ -725,7 +738,7 @@ def cmd_clean(files, out_dir, keep, others=(), missing=()):
             elif e in PHOTO:
                 clean_reencode(src, dst)
             else:
-                clean_video(src, dst)
+                incomplete = clean_video(src, dst)
             left = private_in(dst)
             os.utime(dst, (NEUTRAL_TIME, NEUTRAL_TIME))
         except Exception as err:  # one bad file must not stop the batch
@@ -739,9 +752,12 @@ def cmd_clean(files, out_dir, keep, others=(), missing=()):
                 say("      " + T("borra a mano %s: no quedó limpio", "delete %s by hand: it is not clean") % dst)
             bad += 1
             continue
-        bad += bool(left)
+        bad += bool(left) or incomplete
         msg = T("limpio", "clean") if not left else T("⚠ quedan: ", "⚠ still has: ") + ", ".join(left)
         say("  %s -> %s: %s" % (os.path.basename(src), os.path.basename(dst), msg))
+        if incomplete:
+            say("      " + T("⚠ el original está cortado o dañado: la copia solo trae lo que se pudo leer; mírala antes de subirla",
+                             "⚠ the original is cut or damaged: the copy only has what could be read; watch it before you upload it"))
         if keep and DATE_IN_NAME.search(os.path.basename(dst)):
             say("      " + T("el nombre trae la fecha; quita --keep-names si no quieres que se vea",
                              "the name contains the date; drop --keep-names if you do not want it seen"))
